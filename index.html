@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Love Code</title>
+<style>
+  :root {
+    --bg: #05050a;
+    --rain: #ff2d78;
+    --rain-dim: rgba(255, 45, 120, 0.35);
+    --particle: #f3f1ea;
+    --heart: #ff4f8b;
+    --accent: #ffd1e0;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    overflow: hidden;
+    height: 100%;
+    font-family: 'Courier New', monospace;
+  }
+
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+
+  #ui {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: rgba(10, 8, 14, 0.55);
+    border: 1px solid rgba(255, 79, 139, 0.35);
+    backdrop-filter: blur(6px);
+    padding: 10px 12px;
+    border-radius: 999px;
+    transition: opacity 0.4s ease;
+  }
+
+  #ui.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #ui input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--accent);
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    width: 120px;
+    letter-spacing: 0.03em;
+  }
+
+  #ui input::placeholder {
+    color: rgba(255, 209, 224, 0.4);
+  }
+
+  #ui button {
+    background: var(--heart);
+    border: none;
+    color: #1a0510;
+    font-weight: 700;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 8px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  #ui button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 18px rgba(255, 79, 139, 0.45);
+  }
+
+  #toggle {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 11;
+    background: rgba(10, 8, 14, 0.55);
+    border: 1px solid rgba(255, 79, 139, 0.35);
+    color: var(--accent);
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  #tabbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 34px;
+    background: linear-gradient(180deg, #2b2b33, #1c1c22);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 11px;
+    color: #cfcfd6;
+    z-index: 5;
+    border-bottom: 1px solid #000;
+  }
+
+  #tabbar .tab {
+    background: #17171c;
+    border-radius: 6px 6px 0 0;
+    padding: 6px 14px 5px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #tabbar .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--heart);
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="tabbar"><div class="tab"><span class="dot"></span>Word Love Code</div></div>
+
+<canvas id="rain"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="toggle">EDIT</div>
+
+<div id="ui" class="hidden">
+  <input id="nameInput" type="text" maxlength="16" placeholder="pacar / crush" value="Sayang">
+  <input id="wordsInput" type="text" maxlength="60" placeholder="ARE,YOU,MY,LOVE" value="ARE,YOU,MY,LOVE">
+  <button id="playBtn">Replay</button>
+</div>
+
+<script>
+(function () {
+  const rainCanvas = document.getElementById('rain');
+  const fxCanvas = document.getElementById('fx');
+  const rctx = rainCanvas.getContext('2d');
+  const fctx = fxCanvas.getContext('2d');
+
+  let W, H;
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    rainCanvas.width = fxCanvas.width = W;
+    rainCanvas.height = fxCanvas.height = H;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------------- Matrix rain background ---------------- */
+  const GLYPHS = 'LOVEU♥・.:*ﾟ0123456789'.split('');
+  const fontSize = 18;
+  let columns, drops, speeds;
+
+  function setupRain() {
+    columns = Math.ceil(W / fontSize);
+    drops = new Array(columns).fill(0).map(() => Math.random() * -H / fontSize);
+    speeds = new Array(columns).fill(0).map(() => 0.18 + Math.random() * 0.4);
+  }
+  setupRain();
+  window.addEventListener('resize', setupRain);
+
+  function drawRain() {
+    rctx.fillStyle = 'rgba(5, 5, 10, 0.16)';
+    rctx.fillRect(0, 0, W, H);
+    rctx.font = fontSize + 'px monospace';
+
+    for (let i = 0; i < columns; i++) {
+      const isHeart = Math.random() < 0.02;
+      const g = isHeart ? '♥' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      const x = i * fontSize;
+      const y = drops[i] * fontSize;
+
+      rctx.fillStyle = isHeart ? '#ff5c8a' : 'rgba(255, 45, 120, 0.75)';
+      rctx.fillText(g, x, y);
+
+      if (y > H && Math.random() > 0.975) {
+        drops[i] = 0;
+      }
+      drops[i] += speeds[i];
+    }
+  }
+
+  /* ---------------- Particle text morphing ---------------- */
+  let particles = [];
+  const PARTICLE_COUNT_CAP = 900;
+
+  function samplePointsFromText(text, fontPx) {
+    const off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    const octx = off.getContext('2d');
+    octx.fillStyle = '#fff';
+    octx.font = `900 ${fontPx}px "Arial Black", Arial, sans-serif`;
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
+    octx.fillText(text, W / 2, H / 2);
+
+    const data = octx.getImageData(0, 0, W, H).data;
+    const pts = [];
+    const step = 5;
+    for (let y = 0; y < H; y += step) {
+      for (let x = 0; x < W; x += step) {
+        const idx = (y * W + x) * 4 + 3;
+        if (data[idx] > 128) pts.push({ x, y });
+      }
+    }
+    // shuffle + cap
+    for (let i = pts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pts[i], pts[j]] = [pts[j], pts[i]];
+    }
+    return pts.slice(0, PARTICLE_COUNT_CAP);
+  }
+
+  function sampleHeartPoints() {
+    const pts = [];
+    const scale = Math.min(W, H) * 0.02;
+    for (let t = 0; t < Math.PI * 2; t += 0.02) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      pts.push({ x: W / 2 + x * scale, y: H / 2 - 40 + y * scale });
+    }
+    // fill interior a bit
+    const filled = [];
+    for (let i = 0; i < pts.length; i++) {
+      filled.push(pts[i]);
+      if (i % 2 === 0) {
+        const cx = W / 2, cy = H / 2 - 40;
+        const p = pts[i];
+        filled.push({ x: cx + (p.x - cx) * 0.6, y: cy + (p.y - cy) * 0.6 });
+        filled.push({ x: cx + (p.x - cx) * 0.3, y: cy + (p.y - cy) * 0.3 });
+      }
+    }
+    return filled.slice(0, PARTICLE_COUNT_CAP);
+  }
+
+  function morphTo(points, opts = {}) {
+    const color = opts.color || '#f3f1ea';
+    if (particles.length === 0) {
+      particles = points.map(p => ({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        tx: p.x, ty: p.y,
+        color
+      }));
+    } else {
+      for (let i = 0; i < Math.max(particles.length, points.length); i++) {
+        if (i < particles.length && i < points.length) {
+          particles[i].tx = points[i].x;
+          particles[i].ty = points[i].y;
+          particles[i].color = color;
+        } else if (i < points.length) {
+          particles.push({
+            x: W / 2 + (Math.random() - 0.5) * 40,
+            y: H / 2 + (Math.random() - 0.5) * 40,
+            tx: points[i].x, ty: points[i].y,
+            color
+          });
+        } else {
+          particles[i].tx = W / 2;
+          particles[i].ty = H / 2;
+        }
+      }
+    }
+  }
+
+  let twinkleT = 0;
+  function updateParticles() {
+    fctx.clearRect(0, 0, W, H);
+    twinkleT += 0.04;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.x += (p.tx - p.x) * 0.045;
+      p.y += (p.ty - p.y) * 0.045;
+
+      // gentle per-particle twinkle so the formed shape feels alive, not static
+      const twinkle = 1 + Math.sin(twinkleT + i * 0.35) * 0.35;
+      const r = 2.4 * twinkle;
+
+      fctx.save();
+      fctx.shadowColor = p.color;
+      fctx.shadowBlur = 6;
+      fctx.fillStyle = p.color;
+      fctx.beginPath();
+      fctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      fctx.fill();
+      fctx.restore();
+    }
+  }
+
+  /* ---------------- Sequence control ---------------- */
+  let sequence = [];
+  let seqIndex = -1;
+  let seqTimer = null;
+  let finalMessage = '';
+
+  function buildSequence(words, name) {
+    finalMessage = `I ♥ You ${name}`.trim();
+    const fontFor = (w) => (w.length > 6 ? 70 : 130);
+    const items = words.map(w => ({ type: 'word', text: w }));
+    items.push({ type: 'heart' });
+    return items;
+  }
+
+  function playSequence(words, name, opts = {}) {
+    clearTimeout(seqTimer);
+    sequence = buildSequence(words, name);
+    seqIndex = -1;
+    const introDelay = opts.intro ? 3500 : 0;
+    if (opts.intro) {
+  introActive = true;
+  introStart = performance.now();
+  countdownValue = 3;
+}
+    seqTimer = setTimeout(step, introDelay);
+  }
+
+  function step() {
+    seqIndex++;
+    if (seqIndex >= sequence.length) {
+      seqTimer = setTimeout(() => playSequence(currentWords, currentName, { intro: true }), 4200);
+      return;
+    }
+    const item = sequence[seqIndex];
+    if (item.type === 'word') {
+      const fontPx = Math.min(W * 0.9 / item.text.length * 1.15, 190);
+      const pts = samplePointsFromText(item.text, fontPx);
+      morphTo(pts, { color: '#f3f1ea' });
+      seqTimer = setTimeout(step, 2300);
+    } else if (item.type === 'heart') {
+      const pts = sampleHeartPoints();
+      morphTo(pts, { color: '#ff5c8a' });
+      setTimeout(() => {
+        showFinalLabel = true;
+      }, 1300);
+      seqTimer = setTimeout(step, 6000);
+    }
+  }
+
+  let showFinalLabel = false;
+
+  /* ---------------- Final label + render loop ---------------- */
+  function drawFinalLabel() {
+    if (!showFinalLabel) return;
+    const item = sequence[seqIndex];
+    const isHeartShown = item && item.type === 'heart';
+    if (!isHeartShown) { showFinalLabel = false; return; }
+    fctx.save();
+    fctx.font = '600 26px "Courier New", monospace';
+    fctx.fillStyle = '#ffd1e0';
+    fctx.textAlign = 'center';
+    fctx.shadowColor = 'rgba(255, 79, 139, 0.8)';
+    fctx.shadowBlur = 14;
+    fctx.fillText(finalMessage, W / 2, H / 2 - 40);
+    fctx.restore();
+  }
+
+  let introActive = false;
+  let introStart = 0;
+  function drawIntroCaption() {
+  if (!introActive) return;
+
+  const elapsed = performance.now() - introStart;
+
+  // Show 3 -> 2 -> 1 countdown
+  if (elapsed < 3000) {
+    countdownValue = 3 - Math.floor(elapsed / 1000);
+
+    fctx.save();
+    fctx.font = '900 140px Arial';
+    fctx.fillStyle = '#ff5c8a';
+    fctx.textAlign = 'center';
+    fctx.shadowColor = '#ff5c8a';
+    fctx.shadowBlur = 30;
+    fctx.fillText(countdownValue, W / 2, H / 2);
+    fctx.restore();
+
+    return;
+  }
+
+  introActive = false;
+}
+
+  function loop() {
+    drawRain();
+    updateParticles();
+    drawFinalLabel();
+    drawIntroCaption();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- UI wiring ---------------- */
+  let currentWords = ['3', '2', '1', 'ARE', 'YOU', 'MY', 'LOVE'];
+  let currentName = 'Saiba';
+
+  const toggle = document.getElementById('toggle');
+  const ui = document.getElementById('ui');
+  const playBtn = document.getElementById('playBtn');
+  const nameInput = document.getElementById('nameInput');
+  const wordsInput = document.getElementById('wordsInput');
+
+  toggle.addEventListener('click', () => ui.classList.toggle('hidden'));
+
+  playBtn.addEventListener('click', () => {
+    const words = wordsInput.value.split(',').map(w => w.trim().toUpperCase()).filter(Boolean);
+    const name = nameInput.value.trim() || 'Sayang';
+    currentWords = words.length ? words : ['ARE', 'YOU', 'MY', 'LOVE'];
+    currentName = name;
+    ui.classList.add('hidden');
+    playSequence(currentWords, currentName, { intro: true });
+  });
+
+  playSequence(currentWords, currentName, { intro: true });
+  loop();
+})();
+</script>
+</body>
+</html>
